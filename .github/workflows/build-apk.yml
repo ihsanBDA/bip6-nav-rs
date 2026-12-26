@@ -49,11 +49,12 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Cross-compile libbip6_nav_core.so (arm64-v8a & armeabi-v7a)
+        working-directory: bip6-android-jni
         run: |
           cargo ndk -t arm64-v8a -t armeabi-v7a \
-            -o android-shell/app/src/main/jniLibs \
-            build --release --manifest-path bip6-android-jni/Cargo.toml
-          ls -lh android-shell/app/src/main/jniLibs/*/*.so
+            -o ../android-shell/app/src/main/jniLibs \
+            build --release
+          ls -lh ../android-shell/app/src/main/jniLibs/*/*.so
 
       - uses: gradle/actions/setup-gradle@v4
         with:
