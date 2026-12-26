@@ -7,7 +7,7 @@ export type ManeuverType = "idle" | "straight" | "turn-left" | "turn-right" | "s
 
 export type HapticPattern = "none" | "prep150m" | "turn_left2x" | "turn_right1x_long" | "uturn3x" | "arrive_chime" | "overspeed_pulse" | "hazard_warn";
 
-export type AudioCue = "none" | "left" | "right" | "uturn" | "roundabout" | "arrive" | "overspeed" | "hazard" | "reroute";
+export type AudioCue = "none" | "prep" | "left" | "right" | "slight_left" | "slight_right" | "uturn" | "roundabout" | "arrive" | "overspeed" | "hazard" | "reroute";
 
 export type HazardKind = "rail_crossing" | "fuel_station" | "speed_camera" | "sharp_curve";
 
@@ -55,7 +55,19 @@ o: [number, number],
  */
 p: Array<number>, st: Array<RoutePackStep>, hz: Array<[number, number, number]>, };
 
-export type GmapsNotificationInput = { title: string, text: string, subtext: string, app: string, };
+export type GmapsNotificationInput = { title: string, text: string, subtext: string, app: string, 
+/**
+ * Android 15/16 `ProgressStyle`: `progressSegments[0].length - progress` (meters).
+ */
+distanceToTurnM: number | null, 
+/**
+ * Android 15/16 `ProgressStyle`: `progressMax - progress` (meters).
+ */
+totalRemainingM: number | null, 
+/**
+ * Road name from `android.progressSegment.name`.
+ */
+segmentName: string | null, };
 
 export type SavedPlace = { id: string, kind: string, name: string, lat: number, lon: number, };
 

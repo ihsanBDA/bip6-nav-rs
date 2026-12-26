@@ -1,5 +1,5 @@
 import { BasePage } from '@zeppos/zml/base-page'
-import { createWidget, deleteWidget, widget, align, prop } from '@zos/ui'
+import { createWidget, widget, align, prop } from '@zos/ui'
 import { readFileSync, writeFileSync, rmSync } from '@zos/fs'
 import {
   setPageBrightTime,
@@ -8,18 +8,40 @@ import {
   resetDropWristScreenOff,
   setScreenBrightness
 } from '@zos/display'
-import { onKey, KEY_UP, KEY_DOWN, KEY_HOME, KEY_SELECT, KEY_EVENT_CLICK, KEY_EVENT_LONG_PRESS } from '@zos/interaction'
+import {
+  onKey,
+  KEY_UP,
+  KEY_DOWN,
+  KEY_HOME,
+  KEY_SELECT,
+  KEY_EVENT_CLICK,
+  KEY_EVENT_LONG_PRESS
+} from '@zos/interaction'
+import { create, id } from '@zos/media'
 import { Vibrator, Geolocation, Compass } from '@zos/sensor'
 
-// Dedicated native Amazfit Bip 6 geometry (1.97" AMOLED square 390x450, 2000 nits)
+// Dedicated native Amazfit Bip 6 Cyber-AMOLED Cockpit (1.97" square 390x450, 2000 nits)
 const SCREEN_W = 390
 const SCREEN_H = 450
-const HEADER_H = 94
+const HEADER_H = 98
 const FOOTER_H = 88
-const MAP_H = SCREEN_H - HEADER_H - FOOTER_H // 268 px exact zero-distortion viewport!
+const MAP_H = SCREEN_H - HEADER_H - FOOTER_H // 264 px clean viewport
 const FOOTER_Y = HEADER_H + MAP_H
-
 const PACK_CACHE_PATH = 'route_pack_cache.json'
+
+const VALID_VOICE_CUES = {
+  prep: true,
+  left: true,
+  right: true,
+  slight_left: true,
+  slight_right: true,
+  uturn: true,
+  roundabout: true,
+  arrive: true,
+  overspeed: true,
+  hazard: true,
+  reroute: true
+}
 
 function formatDist(m) {
   if (m === null || m === undefined || isNaN(m)) return '--'
@@ -65,67 +87,74 @@ function decodeRoutePack(rawJson) {
   }
 }
 
-function drawManeuverArrow(canvas, maneuver) {
+function drawManeuverBadge(canvas, maneuver, overspeed) {
   if (!canvas) return
-  canvas.clear({ x: 0, y: 0, w: 48, h: 48 })
-  const G = 0x00ff88
+  canvas.clear({ x: 0, y: 0, w: 62, h: 62 })
+
+  const ring = overspeed ? 0xff3b30 : maneuver === 'idle' ? 0x00e5ff : 0x00ff88
+  const bg = overspeed ? 0x2a0909 : 0x0c2130
+  canvas.drawCircle({ center_x: 31, center_y: 31, radius: 29, color: bg })
+  canvas.setPaint({ color: ring, line_width: 3 })
+  canvas.strokeCircle({ center_x: 31, center_y: 31, radius: 29, color: ring })
+
+  const G = overspeed ? 0xff8a80 : 0x00ff88
   const Y = 0xffc107
   canvas.setPaint({ color: G, line_width: 5 })
 
   if (maneuver === 'idle') {
-    canvas.drawCircle({ center_x: 24, center_y: 24, radius: 7, color: 0x00e5ff })
+    canvas.drawCircle({ center_x: 31, center_y: 31, radius: 8, color: 0x00e5ff })
     return
   }
   if (maneuver === 'arrive') {
-    canvas.drawLine({ x1: 12, y1: 8, x2: 12, y2: 40, color: Y })
-    canvas.drawRect({ x1: 15, y1: 8, x2: 38, y2: 24, color: G })
+    canvas.drawLine({ x1: 20, y1: 14, x2: 20, y2: 48, color: Y })
+    canvas.drawRect({ x1: 23, y1: 14, x2: 46, y2: 31, color: G })
     return
   }
   if (maneuver === 'turn-left' || maneuver === 'sharp-left') {
-    canvas.drawLine({ x1: 33, y1: 39, x2: 33, y2: 20, color: G })
-    canvas.drawLine({ x1: 33, y1: 20, x2: 10, y2: 20, color: G })
-    canvas.drawLine({ x1: 10, y1: 20, x2: 19, y2: 11, color: G })
-    canvas.drawLine({ x1: 10, y1: 20, x2: 19, y2: 29, color: G })
+    canvas.drawLine({ x1: 40, y1: 47, x2: 40, y2: 27, color: G })
+    canvas.drawLine({ x1: 40, y1: 27, x2: 16, y2: 27, color: G })
+    canvas.drawLine({ x1: 16, y1: 27, x2: 25, y2: 18, color: G })
+    canvas.drawLine({ x1: 16, y1: 27, x2: 25, y2: 36, color: G })
     return
   }
   if (maneuver === 'turn-right' || maneuver === 'sharp-right') {
-    canvas.drawLine({ x1: 15, y1: 39, x2: 15, y2: 20, color: G })
-    canvas.drawLine({ x1: 15, y1: 20, x2: 38, y2: 20, color: G })
-    canvas.drawLine({ x1: 38, y1: 20, x2: 29, y2: 11, color: G })
-    canvas.drawLine({ x1: 38, y1: 20, x2: 29, y2: 29, color: G })
+    canvas.drawLine({ x1: 22, y1: 47, x2: 22, y2: 27, color: G })
+    canvas.drawLine({ x1: 22, y1: 27, x2: 46, y2: 27, color: G })
+    canvas.drawLine({ x1: 46, y1: 27, x2: 37, y2: 18, color: G })
+    canvas.drawLine({ x1: 46, y1: 27, x2: 37, y2: 36, color: G })
     return
   }
   if (maneuver === 'slight-left') {
-    canvas.drawLine({ x1: 31, y1: 39, x2: 31, y2: 26, color: G })
-    canvas.drawLine({ x1: 31, y1: 26, x2: 13, y2: 10, color: G })
-    canvas.drawLine({ x1: 13, y1: 10, x2: 25, y2: 10, color: G })
-    canvas.drawLine({ x1: 13, y1: 10, x2: 13, y2: 22, color: G })
+    canvas.drawLine({ x1: 38, y1: 47, x2: 38, y2: 33, color: G })
+    canvas.drawLine({ x1: 38, y1: 33, x2: 20, y2: 16, color: G })
+    canvas.drawLine({ x1: 20, y1: 16, x2: 32, y2: 16, color: G })
+    canvas.drawLine({ x1: 20, y1: 16, x2: 20, y2: 28, color: G })
     return
   }
   if (maneuver === 'slight-right') {
-    canvas.drawLine({ x1: 17, y1: 39, x2: 17, y2: 26, color: G })
-    canvas.drawLine({ x1: 17, y1: 26, x2: 35, y2: 10, color: G })
-    canvas.drawLine({ x1: 35, y1: 10, x2: 23, y2: 10, color: G })
-    canvas.drawLine({ x1: 35, y1: 10, x2: 35, y2: 22, color: G })
+    canvas.drawLine({ x1: 24, y1: 47, x2: 24, y2: 33, color: G })
+    canvas.drawLine({ x1: 24, y1: 33, x2: 42, y2: 16, color: G })
+    canvas.drawLine({ x1: 42, y1: 16, x2: 30, y2: 16, color: G })
+    canvas.drawLine({ x1: 42, y1: 16, x2: 42, y2: 28, color: G })
     return
   }
   if (maneuver === 'uturn') {
-    canvas.drawLine({ x1: 34, y1: 39, x2: 34, y2: 12, color: G })
-    canvas.drawLine({ x1: 34, y1: 12, x2: 13, y2: 12, color: G })
-    canvas.drawLine({ x1: 13, y1: 12, x2: 13, y2: 35, color: G })
-    canvas.drawLine({ x1: 13, y1: 35, x2: 7, y2: 27, color: G })
-    canvas.drawLine({ x1: 13, y1: 35, x2: 20, y2: 27, color: G })
+    canvas.drawLine({ x1: 41, y1: 47, x2: 41, y2: 18, color: G })
+    canvas.drawLine({ x1: 41, y1: 18, x2: 20, y2: 18, color: G })
+    canvas.drawLine({ x1: 20, y1: 18, x2: 20, y2: 42, color: G })
+    canvas.drawLine({ x1: 20, y1: 42, x2: 13, y2: 34, color: G })
+    canvas.drawLine({ x1: 20, y1: 42, x2: 27, y2: 34, color: G })
     return
   }
   if (maneuver === 'roundabout') {
-    canvas.strokeCircle({ center_x: 24, center_y: 24, radius: 11, color: G })
-    canvas.drawLine({ x1: 24, y1: 35, x2: 24, y2: 43, color: G })
-    canvas.drawLine({ x1: 24, y1: 13, x2: 24, y2: 5, color: G })
+    canvas.strokeCircle({ center_x: 31, center_y: 31, radius: 11, color: G })
+    canvas.drawLine({ x1: 31, y1: 42, x2: 31, y2: 50, color: G })
+    canvas.drawLine({ x1: 31, y1: 20, x2: 31, y2: 12, color: G })
     return
   }
-  canvas.drawLine({ x1: 24, y1: 41, x2: 24, y2: 8, color: G })
-  canvas.drawLine({ x1: 24, y1: 8, x2: 12, y2: 20, color: G })
-  canvas.drawLine({ x1: 24, y1: 8, x2: 36, y2: 20, color: G })
+  canvas.drawLine({ x1: 31, y1: 48, x2: 31, y2: 14, color: G })
+  canvas.drawLine({ x1: 31, y1: 14, x2: 19, y2: 26, color: G })
+  canvas.drawLine({ x1: 31, y1: 14, x2: 43, y2: 26, color: G })
 }
 
 Page(
@@ -134,22 +163,29 @@ Page(
       pollTimer: null,
       destroyed: false,
       vibrator: null,
+      player: null,
+      playerBusy: false,
+      voiceMuted: false,
+      lastSpokenKey: '',
+      lastSpokenMs: 0,
       geo: null,
       compass: null,
       failoverActive: false,
       lastOkBleMs: 0,
       cachedPack: null,
       zoom: 16,
-      layout: 'solid', // 'solid' (390x268) | 'overlay' (390x450)
+      layout: 'solid',
       turnOnlyMode: false,
       mapSeq: 0,
       routePackSeq: 0,
       mapImgPath: '',
       hasRealMap: false,
       lastManeuver: '',
+      lastOverspeedFlag: false,
       lastHapticKey: '',
       lastSpeedKey: '',
       lastWakeHint: '',
+      lastAccentColor: 0,
       headingDeg: 0,
       widgets: {}
     },
@@ -164,8 +200,56 @@ Page(
       try {
         this.state.vibrator = new Vibrator()
       } catch (e) {}
+      this.initAudioPlayer()
       this.loadCachedPack()
       this.bindPhysicalButtons()
+    },
+
+    initAudioPlayer() {
+      try {
+        const player = create(id.PLAYER)
+        player.addEventListener(player.event.PREPARE, (ok) => {
+          if (this.state.destroyed) {
+            this.state.playerBusy = false
+            return
+          }
+          if (ok) {
+            try {
+              player.start()
+            } catch (e) {
+              this.state.playerBusy = false
+            }
+          } else {
+            this.state.playerBusy = false
+          }
+        })
+        player.addEventListener(player.event.COMPLETE, () => {
+          this.state.playerBusy = false
+          try {
+            player.stop()
+          } catch (e) {}
+        })
+        this.state.player = player
+      } catch (e) {
+        this.state.player = null
+      }
+    },
+
+    playVoiceCue(cue) {
+      if (this.state.voiceMuted || !this.state.player || !cue || !VALID_VOICE_CUES[cue]) return
+      try {
+        if (this.state.playerBusy) {
+          this.state.player.stop()
+          this.state.playerBusy = false
+        }
+        this.state.playerBusy = true
+        this.state.player.setSource(this.state.player.source.FILE, {
+          file: 'raw/' + cue + '.mp3'
+        })
+        this.state.player.prepare()
+      } catch (e) {
+        this.state.playerBusy = false
+      }
     },
 
     bindPhysicalButtons() {
@@ -216,16 +300,10 @@ Page(
     },
 
     build() {
-      // 1. Pitch-black AMOLED base (#000000) for 2000-nit contrast & max battery life.
-      createWidget(widget.FILL_RECT, {
-        x: 0,
-        y: 0,
-        w: SCREEN_W,
-        h: SCREEN_H,
-        color: 0x000000
-      })
+      // 1. Pitch-black AMOLED base (#000000) for maximum outdoor contrast & battery savings.
+      createWidget(widget.FILL_RECT, { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H, color: 0x000000 })
 
-      // 2. Native exact 390x268 BLE Turbo Map image (zero aspect distortion!).
+      // 2. Native exact 390x264 BLE Turbo Map image.
       this.state.widgets.mapImg = createWidget(widget.IMG, {
         x: 0,
         y: HEADER_H,
@@ -243,89 +321,118 @@ Page(
         h: MAP_H
       })
 
-      // 4. Solid AMOLED Header (0..94px).
-      createWidget(widget.FILL_RECT, { x: 0, y: 0, w: SCREEN_W, h: HEADER_H, color: 0x05080f })
-      this.state.widgets.topDivider = createWidget(widget.FILL_RECT, {
+      // 4. Sleek Cyber-AMOLED Header card (0..98px).
+      createWidget(widget.FILL_RECT, { x: 0, y: 0, w: SCREEN_W, h: HEADER_H, color: 0x071120 })
+      this.state.widgets.topGlow = createWidget(widget.FILL_RECT, {
         x: 0,
-        y: HEADER_H - 2,
+        y: HEADER_H - 3,
         w: SCREEN_W,
-        h: 2,
-        color: 0x1e344d
+        h: 3,
+        color: 0x00e5ff
       })
 
       this.state.widgets.arrowCanvas = createWidget(widget.CANVAS, {
-        x: 16,
-        y: 22,
-        w: 48,
-        h: 48
+        x: 12,
+        y: 17,
+        w: 62,
+        h: 62
       })
-      drawManeuverArrow(this.state.widgets.arrowCanvas, 'idle')
+      drawManeuverBadge(this.state.widgets.arrowCanvas, 'idle', false)
 
       this.state.widgets.distTurn = createWidget(widget.TEXT, {
-        x: 74,
+        x: 84,
         y: 12,
-        w: 298,
-        h: 42,
+        w: 294,
+        h: 44,
         color: 0xffffff,
-        text_size: 32,
+        text_size: 36,
         align_h: align.LEFT,
         align_v: align.CENTER_V,
         text: 'Siap'
       })
 
       this.state.widgets.street = createWidget(widget.TEXT, {
-        x: 74,
-        y: 54,
-        w: 298,
-        h: 28,
-        color: 0x9fb3c8,
-        text_size: 19,
+        x: 84,
+        y: 57,
+        w: 294,
+        h: 30,
+        color: 0x8ad8ff,
+        text_size: 20,
         align_h: align.LEFT,
         align_v: align.CENTER_V,
-        text: 'Bip6 Nav RS • Rust'
+        text: 'Bip6 Nav RS • Voice ID'
       })
 
-      // 5. Left-side Speed Limit Badge + Motor-ID Hazard Radar Badge.
+      // 5. Left overlay: Speed Limit sign + colored Hazard Radar pill.
       this.state.widgets.speedSign = createWidget(widget.CANVAS, {
-        x: 12,
-        y: HEADER_H + 14,
-        w: 50,
-        h: 50
+        x: 10,
+        y: HEADER_H + 12,
+        w: 54,
+        h: 54
       })
       this.state.widgets.speedText = createWidget(widget.TEXT, {
-        x: 12,
-        y: HEADER_H + 14,
-        w: 50,
-        h: 50,
+        x: 10,
+        y: HEADER_H + 12,
+        w: 54,
+        h: 54,
         color: 0x000000,
-        text_size: 19,
+        text_size: 20,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
         text: ''
       })
-      this.state.widgets.hazardBadge = createWidget(widget.TEXT, {
-        x: 12,
-        y: HEADER_H + 72,
-        w: 92,
+      this.state.widgets.hazardBg = createWidget(widget.FILL_RECT, {
+        x: 10,
+        y: HEADER_H + 74,
+        w: 104,
         h: 28,
-        color: 0xffc107,
+        radius: 14,
+        color: 0x000000,
+        alpha: 0
+      })
+      this.state.widgets.hazardBadge = createWidget(widget.TEXT, {
+        x: 14,
+        y: HEADER_H + 74,
+        w: 96,
+        h: 28,
+        color: 0xffffff,
         text_size: 16,
-        align_h: align.LEFT,
+        align_h: align.CENTER_H,
         align_v: align.CENTER_V,
         text: ''
       })
 
-      // 6. Right-side Zoom + / - touch buttons (backup to 2 physical buttons).
+      // 6. Right overlay: sleek rounded floating controls (+, -, Voice Mute).
+      this.state.widgets.voiceBtn = createWidget(widget.BUTTON, {
+        x: SCREEN_W - 56,
+        y: HEADER_H + 14,
+        w: 46,
+        h: 46,
+        radius: 23,
+        normal_color: 0x0b1f33,
+        press_color: 0x00e5ff,
+        color: 0x00ff88,
+        text_size: 15,
+        text: 'ID',
+        click_func: () => {
+          this.state.voiceMuted = !this.state.voiceMuted
+          this.state.widgets.voiceBtn.setProperty(prop.MORE, {
+            text: this.state.voiceMuted ? 'OFF' : 'ID',
+            color: this.state.voiceMuted ? 0xff5252 : 0x00ff88
+          })
+          this.setStatus(this.state.voiceMuted ? 'Suara jam: OFF' : 'Suara jam: ON')
+        }
+      })
       createWidget(widget.BUTTON, {
         x: SCREEN_W - 56,
-        y: HEADER_H + 80,
-        w: 44,
-        h: 44,
-        radius: 22,
-        normal_color: 0x0b121c,
+        y: HEADER_H + 74,
+        w: 46,
+        h: 46,
+        radius: 23,
+        normal_color: 0x0b1829,
         press_color: 0x00e5ff,
         color: 0xffffff,
-        text_size: 26,
+        text_size: 28,
         text: '+',
         click_func: () => {
           if (this.state.zoom < 18) this.state.zoom++
@@ -334,14 +441,14 @@ Page(
       })
       createWidget(widget.BUTTON, {
         x: SCREEN_W - 56,
-        y: HEADER_H + 132,
-        w: 44,
-        h: 44,
-        radius: 22,
-        normal_color: 0x0b121c,
+        y: HEADER_H + 130,
+        w: 46,
+        h: 46,
+        radius: 23,
+        normal_color: 0x0b1829,
         press_color: 0x00e5ff,
         color: 0xffffff,
-        text_size: 26,
+        text_size: 28,
         text: '-',
         click_func: () => {
           if (this.state.zoom > 14) this.state.zoom--
@@ -349,66 +456,81 @@ Page(
         }
       })
 
-      // 7. Solid AMOLED Footer (362..450px).
-      this.state.widgets.bottomDivider = createWidget(widget.FILL_RECT, {
+      // 7. Bottom Telemetry Dock (362..450px) with micro-labels.
+      this.state.widgets.bottomGlow = createWidget(widget.FILL_RECT, {
         x: 0,
         y: FOOTER_Y,
         w: SCREEN_W,
-        h: 2,
-        color: 0x1e344d
+        h: 3,
+        color: 0x00e5ff
       })
       createWidget(widget.FILL_RECT, {
         x: 0,
-        y: FOOTER_Y + 2,
+        y: FOOTER_Y + 3,
         w: SCREEN_W,
-        h: FOOTER_H - 2,
-        color: 0x05080f
+        h: FOOTER_H - 3,
+        color: 0x071120
       })
 
-      const colW = Math.floor((SCREEN_W - 24) / 3)
+      const colW = Math.floor((SCREEN_W - 20) / 3)
+      const labels = ['ETA', 'SISA', 'KM/J']
+      for (let i = 0; i < 3; i++) {
+        createWidget(widget.TEXT, {
+          x: 10 + colW * i,
+          y: FOOTER_Y + 6,
+          w: colW,
+          h: 16,
+          color: 0x5f7a99,
+          text_size: 13,
+          align_h: align.CENTER_H,
+          align_v: align.CENTER_V,
+          text: labels[i]
+        })
+      }
+
       this.state.widgets.eta = createWidget(widget.TEXT, {
-        x: 12,
-        y: FOOTER_Y + 8,
+        x: 10,
+        y: FOOTER_Y + 22,
         w: colW,
-        h: 34,
+        h: 32,
         color: 0x00e5ff,
-        text_size: 22,
+        text_size: 24,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: '-- mnt'
+        text: '--'
       })
       this.state.widgets.totalDist = createWidget(widget.TEXT, {
-        x: 12 + colW,
-        y: FOOTER_Y + 8,
+        x: 10 + colW,
+        y: FOOTER_Y + 22,
         w: colW,
-        h: 34,
+        h: 32,
         color: 0xffffff,
-        text_size: 22,
+        text_size: 24,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: '-- km'
+        text: '--'
       })
       this.state.widgets.speed = createWidget(widget.TEXT, {
-        x: 12 + colW * 2,
-        y: FOOTER_Y + 8,
+        x: 10 + colW * 2,
+        y: FOOTER_Y + 22,
         w: colW,
-        h: 34,
+        h: 32,
         color: 0xffc107,
-        text_size: 22,
+        text_size: 24,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: '0 km/j'
+        text: '0'
       })
       this.state.widgets.status = createWidget(widget.TEXT, {
         x: 16,
-        y: FOOTER_Y + 46,
+        y: FOOTER_Y + 56,
         w: SCREEN_W - 32,
-        h: 26,
+        h: 24,
         color: 0x829ab1,
-        text_size: 16,
+        text_size: 15,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
-        text: 'Menghubungkan...'
+        text: 'Menghubungkan ke HP...'
       })
 
       this.schedulePoll(250)
@@ -430,7 +552,8 @@ Page(
             if (content) {
               writeFileSync({ path: PACK_CACHE_PATH, data: content, options: { encoding: 'utf8' } })
               this.state.cachedPack = decodeRoutePack(content)
-              this.state.routePackSeq = parseInt(params.seq || '0', 10) || this.state.routePackSeq + 1
+              this.state.routePackSeq =
+                parseInt(params.seq || '0', 10) || this.state.routePackSeq + 1
             }
           } catch (e) {}
         }
@@ -484,7 +607,7 @@ Page(
               this.stopFailoverSensors()
             }
             this.applyNav(res.data)
-            const nextMs = res.data.distanceToTurn <= 150 ? 850 : 2500
+            const nextMs = res.data.distanceToTurn <= 150 ? 850 : 2200
             this.schedulePoll(nextMs)
           } else {
             this.maybeEnterFailover()
@@ -501,7 +624,9 @@ Page(
       if (Date.now() - this.state.lastOkBleMs > 10000 && this.state.cachedPack) {
         if (!this.state.failoverActive) {
           this.state.failoverActive = true
+          this.setAccentColor(0xffc107)
           this.setStatus('FAILOVER: GPS 5-Sat Internal')
+          this.playHapticMorse('hazard_warn')
           this.startFailoverSensors()
         }
       }
@@ -557,56 +682,94 @@ Page(
         const n1 = (pts[i].lat - lat) * 111320
         const e2 = (pts[i + 1].lon - lon) * mLon
         const n2 = (pts[i + 1].lat - lat) * 111320
-        const x1 = Math.round(cx + (e1 * cosH - n1 * sinH) * scale)
-        const y1 = Math.round(cy - (e1 * sinH + n1 * cosH) * scale)
-        const x2 = Math.round(cx + (e2 * cosH - n2 * sinH) * scale)
-        const y2 = Math.round(cy - (e2 * sinH + n2 * cosH) * scale)
-        c.drawLine({ x1, y1, x2, y2, color: 0x00e5ff })
+        c.drawLine({
+          x1: Math.round(cx + (e1 * cosH - n1 * sinH) * scale),
+          y1: Math.round(cy - (e1 * sinH + n1 * cosH) * scale),
+          x2: Math.round(cx + (e2 * cosH - n2 * sinH) * scale),
+          y2: Math.round(cy - (e2 * sinH + n2 * cosH) * scale),
+          color: 0x00e5ff
+        })
       }
       c.drawCircle({ center_x: cx, center_y: cy, radius: 9, color: 0x00ff88 })
     },
 
+    setAccentColor(color) {
+      if (this.state.lastAccentColor === color) return
+      this.state.lastAccentColor = color
+      if (this.state.widgets.topGlow) this.state.widgets.topGlow.setProperty(prop.COLOR, color)
+      if (this.state.widgets.bottomGlow) this.state.widgets.bottomGlow.setProperty(prop.COLOR, color)
+    },
+
     applyNav(nav) {
       const w = this.state.widgets
-      if (this.state.lastManeuver !== nav.maneuver) {
+      const overspeed = Boolean(nav.overspeed && nav.speedLimit > 0)
+      if (this.state.lastManeuver !== nav.maneuver || this.state.lastOverspeedFlag !== overspeed) {
         this.state.lastManeuver = nav.maneuver
-        drawManeuverArrow(w.arrowCanvas, nav.maneuver)
+        this.state.lastOverspeedFlag = overspeed
+        drawManeuverBadge(w.arrowCanvas, nav.maneuver, overspeed)
       }
-      w.distTurn.setProperty(prop.TEXT, formatDist(nav.distanceToTurn))
-      w.street.setProperty(prop.TEXT, nav.nextStreet || nav.instruction || '')
+
+      w.distTurn.setProperty(prop.TEXT, nav.active ? formatDist(nav.distanceToTurn) : 'Siap')
+      w.street.setProperty(prop.TEXT, nav.nextStreet || nav.instruction || 'Bip6 Nav RS')
       w.eta.setProperty(prop.TEXT, formatEta(nav.etaSeconds))
       w.totalDist.setProperty(prop.TEXT, formatDist(nav.totalDistance))
-      w.speed.setProperty(prop.TEXT, Math.round(nav.speedKmh || 0) + ' km/j')
+      w.speed.setProperty(prop.TEXT, String(Math.round(nav.speedKmh || 0)))
 
-      // Hazard badge (Motor-Indonesia Radar)
+      // Dynamic neon accent bar
+      const accent = overspeed
+        ? 0xff3b30
+        : nav.distanceToTurn > 0 && nav.distanceToTurn <= 150
+          ? 0x00ff88
+          : 0x00e5ff
+      this.setAccentColor(accent)
+
+      // Hazard Radar pill (Motor-Indonesia)
       if (nav.hazards && nav.hazards.length > 0) {
         const h = nav.hazards[0]
-        const tag = h.kind === 'rail_crossing' ? 'REL' : h.kind === 'fuel_station' ? 'SPBU' : h.kind === 'speed_camera' ? 'CAM' : 'TIK'
+        let tag = 'TIK'
+        let bgColor = 0xff9100
+        if (h.kind === 'rail_crossing') {
+          tag = 'REL'
+          bgColor = 0xe53935
+        } else if (h.kind === 'fuel_station') {
+          tag = 'SPBU'
+          bgColor = 0xd97706
+        } else if (h.kind === 'speed_camera') {
+          tag = 'CAM'
+          bgColor = 0xc2185b
+        }
+        w.hazardBg.setProperty(prop.MORE, { color: bgColor, alpha: 235 })
         w.hazardBadge.setProperty(prop.TEXT, tag + ' ' + Math.round(h.distanceMeters) + 'm')
       } else {
+        w.hazardBg.setProperty(prop.ALPHA, 0)
         w.hazardBadge.setProperty(prop.TEXT, '')
       }
 
       // Speed limit sign
       const lim = nav.speedLimit || 0
-      const sk = lim + '_' + (nav.overspeed ? 1 : 0)
+      const sk = lim + '_' + (overspeed ? 1 : 0)
       if (sk !== this.state.lastSpeedKey) {
         this.state.lastSpeedKey = sk
-        w.speedSign.clear({ x: 0, y: 0, w: 50, h: 50 })
+        w.speedSign.clear({ x: 0, y: 0, w: 54, h: 54 })
         if (lim > 0) {
-          w.speedSign.drawCircle({ center_x: 25, center_y: 25, radius: 23, color: 0xe53935 })
-          w.speedSign.drawCircle({ center_x: 25, center_y: 25, radius: 17, color: nav.overspeed ? 0xffebee : 0xffffff })
-          w.speedText.setProperty(prop.MORE, { text: String(lim), color: nav.overspeed ? 0xd50000 : 0x000000 })
+          w.speedSign.drawCircle({ center_x: 27, center_y: 27, radius: 25, color: 0xe53935 })
+          w.speedSign.drawCircle({
+            center_x: 27,
+            center_y: 27,
+            radius: 19,
+            color: overspeed ? 0xffebee : 0xffffff
+          })
+          w.speedText.setProperty(prop.MORE, {
+            text: String(lim),
+            color: overspeed ? 0xd50000 : 0x000000
+          })
         } else {
           w.speedText.setProperty(prop.TEXT, '')
         }
-        const accent = nav.overspeed ? 0xff3b30 : 0x1e344d
-        w.topDivider.setProperty(prop.COLOR, accent)
-        w.bottomDivider.setProperty(prop.COLOR, accent)
-        w.speed.setProperty(prop.COLOR, nav.overspeed ? 0xff3b30 : 0xffc107)
+        w.speed.setProperty(prop.COLOR, overspeed ? 0xff3b30 : 0xffc107)
       }
 
-      // Smart Wake-on-Turn (2000-nit boost near turn, dim on long straight)
+      // Smart Wake-on-Turn (2000-nit boost near turns)
       if (nav.wakeHint && nav.wakeHint !== this.state.lastWakeHint) {
         this.state.lastWakeHint = nav.wakeHint
         try {
@@ -615,25 +778,46 @@ Page(
           } else if (nav.wakeHint === 'dim') {
             setScreenBrightness({ brightness: 35 })
           } else {
-            setScreenBrightness({ brightness: 70 })
+            setScreenBrightness({ brightness: 72 })
           }
         } catch (e) {}
       }
 
-      // Haptic Morse Navigation
-      if (nav.haptic && nav.haptic !== 'none') {
-        const hk = nav.haptic + '_' + nav.maneuver + '_' + (nav.nextStreet || '')
-        if (hk !== this.state.lastHapticKey) {
-          this.state.lastHapticKey = hk
-          this.playHapticMorse(nav.haptic)
+      // Haptic Morse Vibration (synchronized with maneuver & alerts)
+      const hapticKey = (nav.haptic || 'none') + '_' + nav.maneuver + '_' + (nav.nextStreet || '')
+      if (nav.haptic && nav.haptic !== 'none' && hapticKey !== this.state.lastHapticKey) {
+        this.state.lastHapticKey = hapticKey
+        this.playHapticMorse(nav.haptic)
+      }
+
+      // Real Indonesian Neural Voice via Bip 6 Speaker (`@zos/media`)
+      const cue = nav.audioCue || 'none'
+      if (cue !== 'none' && VALID_VOICE_CUES[cue]) {
+        const spokenKey = cue + '_' + (nav.nextStreet || '') + '_' + nav.source
+        const now = Date.now()
+        const isNewKey = spokenKey !== this.state.lastSpokenKey
+        const cooledDown = now - this.state.lastSpokenMs > 6500
+        if (isNewKey || (nav.source === 'probe' && now - this.state.lastSpokenMs > 2000) || (cue === 'overspeed' && cooledDown)) {
+          this.state.lastSpokenKey = spokenKey
+          this.state.lastSpokenMs = now
+          this.playVoiceCue(cue)
         }
       }
 
+      const srcLabel =
+        nav.source === 'gmaps-bridge'
+          ? 'G-Maps'
+          : nav.source === 'waze-bridge'
+            ? 'Waze'
+            : nav.source === 'probe'
+              ? 'Probe Test'
+              : nav.vehicle || 'Motor'
       this.setStatus(
-        (nav.source === 'gmaps-bridge' ? 'G-Maps' : nav.vehicle || 'Motor') +
+        srcLabel +
           ' • z' +
           this.state.zoom +
-          (this.state.hasRealMap ? ' • BLE' : ' • Vektor')
+          (this.state.hasRealMap ? ' • BLE' : ' • Vektor') +
+          (this.state.voiceMuted ? ' • MUTE' : ' • SUARA')
       )
     },
 
@@ -651,14 +835,17 @@ Page(
 
       if (pattern === 'turn_left_2x') {
         pulse(0)
-        pulse(220)
+        pulse(210)
       } else if (pattern === 'uturn_3x') {
         pulse(0)
-        pulse(200)
-        pulse(400)
+        pulse(190)
+        pulse(380)
+      } else if (pattern === 'arrive_chime') {
+        pulse(0)
+        pulse(340)
       } else if (pattern === 'overspeed_pulse' || pattern === 'hazard_warn') {
         pulse(0)
-        pulse(300)
+        pulse(260)
       } else {
         pulse(0)
       }
@@ -674,6 +861,12 @@ Page(
       this.state.destroyed = true
       if (this.state.pollTimer) clearTimeout(this.state.pollTimer)
       this.stopFailoverSensors()
+      if (this.state.player) {
+        try {
+          this.state.player.stop()
+          this.state.player.release()
+        } catch (e) {}
+      }
       if (this.state.mapImgPath) {
         try {
           rmSync({ path: this.state.mapImgPath })

@@ -428,16 +428,17 @@ pub fn compute_audio_cue(
     }
     if dist_to_turn <= 120.0 {
         return match maneuver {
-            ManeuverType::TurnLeft | ManeuverType::SlightLeft | ManeuverType::SharpLeft => {
-                AudioCue::Left
-            }
-            ManeuverType::TurnRight | ManeuverType::SlightRight | ManeuverType::SharpRight => {
-                AudioCue::Right
-            }
+            ManeuverType::TurnLeft | ManeuverType::SharpLeft => AudioCue::Left,
+            ManeuverType::TurnRight | ManeuverType::SharpRight => AudioCue::Right,
+            ManeuverType::SlightLeft => AudioCue::SlightLeft,
+            ManeuverType::SlightRight => AudioCue::SlightRight,
             ManeuverType::Uturn => AudioCue::Uturn,
             ManeuverType::Roundabout => AudioCue::Roundabout,
             _ => AudioCue::None,
         };
+    }
+    if dist_to_turn <= 165.0 && !matches!(maneuver, ManeuverType::Straight | ManeuverType::Idle) {
+        return AudioCue::Prep;
     }
     AudioCue::None
 }

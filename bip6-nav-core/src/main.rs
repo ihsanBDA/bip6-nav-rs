@@ -377,6 +377,9 @@ async fn run_cli(cli: Cli) -> Result<(), String> {
                 text,
                 subtext: String::new(),
                 app,
+                distance_to_turn_m: None,
+                total_remaining_m: None,
+                segment_name: None,
             });
             let json = serde_json::to_string_pretty(&payload)
                 .map_err(|e| format!("serialize error: {e}"))?;

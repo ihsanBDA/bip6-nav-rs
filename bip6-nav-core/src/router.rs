@@ -395,6 +395,57 @@ pub fn build_route_pack(
     })
 }
 
+/// Stateful anti-jitter & false-"Arriving" filter adapted from battle-tested Android 15/16 G-Maps behavior.
+#[derive(Debug, Clone, Default)]
+pub struct GmapsFilterState {
+    last_instruction: String,
+    last_good_meters: i32,
+}
+
+impl GmapsFilterState {
+    pub fn reset(&mut self) {
+        self.last_instruction.clear();
+        self.last_good_meters = -1;
+    }
+
+    /// Returns `true` if this parsed notification update is trustworthy and should be published.
+    pub fn accept(&mut self, input: &GmapsNotificationInput, parsed: &NavPayload) -> bool {
+        let lower_instr = input.title.trim().to_lowercase();
+        if lower_instr.starts_with("starting") || lower_instr.starts_with("memulai") {
+            return false;
+        }
+        // Maps fakes "Arriving" right at route start; only believe it when genuinely <= 80 m left.
+        if parsed.maneuver == ManeuverType::Arrive {
+            let rem = input
+                .total_remaining_m
+                .unwrap_or_else(|| parsed.total_distance.round() as i32);
+            if rem <= 0 || rem > 80 {
+                return false;
+            }
+        }
+
+        let instr_changed = parsed.instruction != self.last_instruction;
+        let meters = parsed.distance_to_turn.round() as i32;
+
+        // Reject degenerate distance glitches (e.g. 43 km -> 15 m within milliseconds) while same maneuver.
+        if !instr_changed && self.last_good_meters > 0 && meters >= 0 {
+            let implausible =
+                meters < self.last_good_meters / 4 || meters > self.last_good_meters + 150;
+            if implausible {
+                return false;
+            }
+        }
+
+        self.last_instruction = parsed.instruction.clone();
+        if meters > 10 {
+            self.last_good_meters = meters;
+        } else if instr_changed {
+            self.last_good_meters = -1;
+        }
+        true
+    }
+}
+
 /// Parse Google Maps / Waze Android notification text (Indonesian & English) into `NavPayload`.
 pub fn parse_gmaps_notification(input: &GmapsNotificationInput) -> NavPayload {
     let combined = format!("{} {} {}", input.title, input.text, input.subtext);
@@ -407,7 +458,11 @@ pub fn parse_gmaps_notification(input: &GmapsNotificationInput) -> NavPayload {
         ManeuverType::Uturn
     } else if lower.contains("bundaran") || lower.contains("roundabout") {
         ManeuverType::Roundabout
-    } else if lower.contains("tiba") || lower.contains("arrived") || lower.contains("destination") {
+    } else if lower.contains("tiba")
+        || lower.contains("arriving")
+        || lower.contains("arrived")
+        || lower.contains("destination")
+    {
         ManeuverType::Arrive
     } else if lower.contains("tajam kiri") || lower.contains("sharp left") {
         ManeuverType::SharpLeft
@@ -434,14 +489,30 @@ pub fn parse_gmaps_notification(input: &GmapsNotificationInput) -> NavPayload {
         ManeuverType::Straight
     };
 
-    let dist_to_turn = extract_distance_meters(&input.title)
+    // Prefer Android 15/16 ProgressStyle exact distance when supplied.
+    let dist_to_turn = input
+        .distance_to_turn_m
+        .filter(|&m| m >= 0)
+        .map(f64::from)
+        .or_else(|| extract_distance_meters(&input.title))
         .or_else(|| extract_distance_meters(&input.text))
         .unwrap_or(0.0);
 
-    let total_distance = extract_parenthesized_distance(&combined).unwrap_or(dist_to_turn);
+    let total_distance = input
+        .total_remaining_m
+        .filter(|&m| m >= 0)
+        .map(f64::from)
+        .or_else(|| extract_parenthesized_distance(&combined))
+        .unwrap_or(dist_to_turn);
 
     let eta_mins = extract_minutes(&combined).unwrap_or(0.0);
-    let street = extract_street_name(&input.title, &input.text);
+    let mut street = extract_street_name(&input.title, &input.text);
+    if street.is_empty()
+        && let Some(ref seg) = input.segment_name
+        && !seg.trim().is_empty()
+    {
+        street = seg.trim().to_string();
+    }
     let source = if input.app.to_lowercase().contains("waze") {
         "waze-bridge".to_string()
     } else {
@@ -466,17 +537,19 @@ pub fn parse_gmaps_notification(input: &GmapsNotificationInput) -> NavPayload {
         HapticPattern::None
     };
 
-    let audio_cue = match maneuver {
-        ManeuverType::TurnLeft | ManeuverType::SlightLeft | ManeuverType::SharpLeft => {
-            AudioCue::Left
+    let audio_cue = if dist_to_turn > 120.0 && dist_to_turn <= 165.0 {
+        AudioCue::Prep
+    } else {
+        match maneuver {
+            ManeuverType::TurnLeft | ManeuverType::SharpLeft => AudioCue::Left,
+            ManeuverType::TurnRight | ManeuverType::SharpRight => AudioCue::Right,
+            ManeuverType::SlightLeft => AudioCue::SlightLeft,
+            ManeuverType::SlightRight => AudioCue::SlightRight,
+            ManeuverType::Uturn => AudioCue::Uturn,
+            ManeuverType::Roundabout => AudioCue::Roundabout,
+            ManeuverType::Arrive => AudioCue::Arrive,
+            _ => AudioCue::None,
         }
-        ManeuverType::TurnRight | ManeuverType::SlightRight | ManeuverType::SharpRight => {
-            AudioCue::Right
-        }
-        ManeuverType::Uturn => AudioCue::Uturn,
-        ManeuverType::Roundabout => AudioCue::Roundabout,
-        ManeuverType::Arrive => AudioCue::Arrive,
-        _ => AudioCue::None,
     };
 
     NavPayload {
@@ -828,6 +901,9 @@ mod tests {
             text: "Belok kanan ke Jl. Gatot Subroto • 12 mnt (4,5 km)".to_string(),
             subtext: String::new(),
             app: "com.google.android.apps.maps".to_string(),
+            distance_to_turn_m: None,
+            total_remaining_m: None,
+            segment_name: None,
         };
         let p = parse_gmaps_notification(&input);
         assert_eq!(p.maneuver, ManeuverType::TurnRight);
@@ -835,6 +911,45 @@ mod tests {
         assert!((p.total_distance - 4500.0).abs() < 0.1);
         assert!((p.eta_seconds - 720.0).abs() < 0.1);
         assert_eq!(p.source, "gmaps-bridge");
+    }
+
+    #[test]
+    fn gmaps_progress_style_and_anti_jitter_filter() {
+        let mut filter = GmapsFilterState::default();
+
+        // 1. Fake "Arriving" at route start (2500m left) must be rejected.
+        let fake_arrive = GmapsNotificationInput {
+            title: "Arriving at Monas".to_string(),
+            text: String::new(),
+            subtext: "Arrive 18:00".to_string(),
+            app: "com.google.android.apps.maps".to_string(),
+            distance_to_turn_m: Some(10),
+            total_remaining_m: Some(2500),
+            segment_name: Some("Jl. Medan Merdeka".to_string()),
+        };
+        assert!(!filter.accept(&fake_arrive, &parse_gmaps_notification(&fake_arrive)));
+
+        // 2. Android 15/16 ProgressStyle exact distance when EXTRA_TEXT is empty.
+        let valid_turn = GmapsNotificationInput {
+            title: "Belok kiri ke Jl. Thamrin".to_string(),
+            text: String::new(),
+            subtext: "12 mnt".to_string(),
+            app: "com.google.android.apps.maps".to_string(),
+            distance_to_turn_m: Some(420),
+            total_remaining_m: Some(3200),
+            segment_name: Some("Jl. Thamrin".to_string()),
+        };
+        let parsed = parse_gmaps_notification(&valid_turn);
+        assert!((parsed.distance_to_turn - 420.0).abs() < 0.1);
+        assert!((parsed.total_distance - 3200.0).abs() < 0.1);
+        assert!(filter.accept(&valid_turn, &parsed));
+
+        // 3. Sudden glitch jump 420m -> 15m on same instruction must be rejected.
+        let jitter = GmapsNotificationInput {
+            distance_to_turn_m: Some(15),
+            ..valid_turn
+        };
+        assert!(!filter.accept(&jitter, &parse_gmaps_notification(&jitter)));
     }
 
     #[test]

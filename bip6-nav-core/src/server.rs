@@ -13,13 +13,14 @@ use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
 use crate::protocol::{
-    Bip6LayoutMode, GeoPoint, GmapsNotificationInput, HazardBadge, HazardKind, MbtilesStats,
-    NavPayload, RenderTheme, RoutePack, VehicleMode,
+    AudioCue, Bip6LayoutMode, GeoPoint, GmapsNotificationInput, HapticPattern, HazardBadge,
+    HazardKind, ManeuverType, MbtilesStats, NavPayload, RenderTheme, RoutePack, VehicleMode,
+    WakeHint,
 };
 use crate::renderer::{FrameGateState, fetch_tile_online, render_map_png, should_rerender};
 use crate::router::{
-    build_route_pack, compute_route, derive_steps_from_polyline, parse_gmaps_notification,
-    parse_gpx, search_places,
+    GmapsFilterState, build_route_pack, compute_route, derive_steps_from_polyline,
+    parse_gmaps_notification, parse_gpx, search_places,
 };
 use crate::spatial::{
     NavFsm, RouteIndex, RouteStepMeta, lat_lon_to_tile, validate_coords, validate_zoom,
@@ -37,6 +38,7 @@ pub struct AppInner {
     pub map_png: Vec<u8>,
     pub last_gate: Option<FrameGateState>,
     pub mbtiles_path: Option<PathBuf>,
+    pub gmaps_filter: GmapsFilterState,
 }
 
 pub type SharedState = Arc<RwLock<AppInner>>;
@@ -159,6 +161,7 @@ impl AppInner {
             map_png: render.png_bytes,
             last_gate,
             mbtiles_path,
+            gmaps_filter: GmapsFilterState::default(),
         })
     }
 
@@ -267,6 +270,16 @@ struct RouteReq {
     label: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct ProbeReq {
+    #[serde(default)]
+    maneuver: Option<String>,
+    #[serde(default)]
+    distance_m: Option<f64>,
+    #[serde(default)]
+    street: Option<String>,
+}
+
 fn default_bake_zoom() -> u8 {
     15
 }
@@ -288,6 +301,8 @@ pub fn build_router(state: SharedState, ui_dir: Option<PathBuf>) -> Router {
         .route("/api/route", post(handle_post_route))
         .route("/api/gps", post(handle_post_gps))
         .route("/api/gmaps-notify", post(handle_post_gmaps))
+        .route("/api/gmaps-clear", post(handle_post_gmaps_clear))
+        .route("/api/probe", post(handle_post_probe))
         .route("/api/gpx", post(handle_post_gpx))
         .route("/api/simulate/step", post(handle_sim_step))
         .route("/api/mode", post(handle_post_mode))
@@ -575,6 +590,10 @@ async fn handle_post_gmaps(
 ) -> Json<NavPayload> {
     let mut s = state.write().await;
     let mut parsed = parse_gmaps_notification(&input);
+    // Apply Android 15/16 anti-jitter & fake-"Arriving" filter.
+    if !s.gmaps_filter.accept(&input, &parsed) {
+        return Json(s.payload.clone());
+    }
     parsed.lat = s.payload.lat;
     parsed.lon = s.payload.lon;
     parsed.zoom = s.payload.zoom;
@@ -585,6 +604,86 @@ async fn handle_post_gmaps(
     parsed.route_pack_seq = s.payload.route_pack_seq;
     parsed.speed_limit = s.payload.speed_limit;
     s.payload = parsed;
+    s.rerender_if_dirty(true);
+    Json(s.payload.clone())
+}
+
+async fn handle_post_gmaps_clear(State(state): State<SharedState>) -> Json<NavPayload> {
+    let mut s = state.write().await;
+    s.gmaps_filter.reset();
+    if s.payload.source == "gmaps-bridge" || s.payload.source == "waze-bridge" {
+        s.payload.active = false;
+        s.payload.source = "idle".to_string();
+        s.payload.maneuver = ManeuverType::Idle;
+        s.payload.distance_to_turn = 0.0;
+        s.payload.haptic = HapticPattern::None;
+        s.payload.audio_cue = AudioCue::None;
+        s.payload.wake_hint = WakeHint::Normal;
+        s.payload.instruction = "Navigasi selesai".to_string();
+    }
+    Json(s.payload.clone())
+}
+
+async fn handle_post_probe(
+    State(state): State<SharedState>,
+    body: Option<Json<ProbeReq>>,
+) -> Json<NavPayload> {
+    let req = body.map(|b| b.0).unwrap_or(ProbeReq {
+        maneuver: None,
+        distance_m: None,
+        street: None,
+    });
+    let (maneuver, audio, haptic, label) = match req
+        .maneuver
+        .as_deref()
+        .unwrap_or("turn-right")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "turn-left" | "left" => (
+            ManeuverType::TurnLeft,
+            AudioCue::Left,
+            HapticPattern::TurnLeft2x,
+            "Belok kiri ke ",
+        ),
+        "uturn" => (
+            ManeuverType::Uturn,
+            AudioCue::Uturn,
+            HapticPattern::Uturn3x,
+            "Putar balik di ",
+        ),
+        "arrive" => (
+            ManeuverType::Arrive,
+            AudioCue::Arrive,
+            HapticPattern::ArriveChime,
+            "Tiba di ",
+        ),
+        _ => (
+            ManeuverType::TurnRight,
+            AudioCue::Right,
+            HapticPattern::TurnRight1xLong,
+            "Belok kanan ke ",
+        ),
+    };
+    let street = req
+        .street
+        .unwrap_or_else(|| "Jl. Sudirman (Probe)".to_string());
+    let dist = req.distance_m.unwrap_or(55.0);
+
+    let mut s = state.write().await;
+    s.payload.active = true;
+    s.payload.source = "probe".to_string();
+    s.payload.maneuver = maneuver;
+    s.payload.distance_to_turn = dist;
+    s.payload.total_distance = dist + 1400.0;
+    s.payload.eta_seconds = 300.0;
+    s.payload.arrival_time = "5 mnt".to_string();
+    s.payload.street_name = street.clone();
+    s.payload.next_street = street.clone();
+    s.payload.instruction = format!("{label}{street}");
+    s.payload.haptic = haptic;
+    s.payload.audio_cue = audio;
+    s.payload.wake_hint = WakeHint::Boost2000nit;
     s.rerender_if_dirty(true);
     Json(s.payload.clone())
 }

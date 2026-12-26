@@ -119,8 +119,11 @@ pub enum HapticPattern {
 #[serde(rename_all = "snake_case")]
 pub enum AudioCue {
     None,
+    Prep,
     Left,
     Right,
+    SlightLeft,
+    SlightRight,
     Uturn,
     Roundabout,
     Arrive,
@@ -344,6 +347,15 @@ pub struct GmapsNotificationInput {
     pub subtext: String,
     #[serde(default)]
     pub app: String,
+    /// Android 15/16 `ProgressStyle`: `progressSegments[0].length - progress` (meters).
+    #[serde(default)]
+    pub distance_to_turn_m: Option<i32>,
+    /// Android 15/16 `ProgressStyle`: `progressMax - progress` (meters).
+    #[serde(default)]
+    pub total_remaining_m: Option<i32>,
+    /// Road name from `android.progressSegment.name`.
+    #[serde(default)]
+    pub segment_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

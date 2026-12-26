@@ -27,6 +27,9 @@ impl Bip6EngineHandle {
             text: text.to_string(),
             subtext: String::new(),
             app: app.to_string(),
+            distance_to_turn_m: None,
+            total_remaining_m: None,
+            segment_name: None,
         });
         serde_json::to_string(&payload).map_err(|e| format!("serialize error: {e}"))
     }

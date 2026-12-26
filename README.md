@@ -60,11 +60,11 @@ flowchart LR
 | **1** | **BLE Turbo Map (8-Bit AMOLED)** | Native `390×268` + `color_quant` NeuQuant 48 warna (`5.8–7.6 KB`) + *dirty-frame skipping*. |
 | **2** | **Phone-Free Failover Mode** | `RoutePack` (`<= 8 KB`) disimpan di `@zos/fs`; jika BLE putus `> 10s`, GPS 5-satelit + kompas internal aktif otomatis. |
 | **3** | **Kontrol 2 Tombol Fisik** | `@zos/interaction` `onKey`: Atas (Zoom In / tahan: Sync ulang), Bawah (Zoom Out / tahan: toggle Hemat Daya). |
-| **4** | **Speaker Audio Cue Hook** | Slot cue audio (`left`, `right`, `uturn`, `arrive`, `overspeed`, `hazard`, `reroute`) tersinkron dari Rust protocol (`@zos/media`). |
-| **5** | **Haptic Morse Navigation** | Pola getar unik untuk `prep_150m`, `turn_left_2x`, `turn_right_1x_long`, `uturn_3x`, `overspeed_pulse`, & `hazard_warn`. |
-| **6** | **Sunlight 2000-Nit + Smart Wake-on-Turn** | Tema AMOLED `#000000` neon kontras tinggi; redup otomatis di jalan lurus `> 500 m`, terang penuh saat `< 150 m`. |
-| **7** | **Motor-ID Hazard Radar (Overpass)** | Parser OSM Overpass untuk perlintasan rel (`REL`), SPBU (`SPBU`), kamera kecepatan (`CAM`), & tikungan tajam (`TIK`). |
-| **8** | **Dual-Engine G-Maps / Waze Bridge** | `GmapsNotificationListener` meneruskan notifikasi Bahasa Indonesia/Inggris Google Maps & Waze langsung ke Rust core. |
+| **4** | **Suara Speaker Jam (Neural ID)** | **11 klip suara Bahasa Indonesia (`id-ID-GadisNeural`, `89.7 KB` total)** di dalam `.zpk` (`assets/raw/*.mp3`), diputar langsung lewat speaker Bip 6 (`@zos/media`) + tombol mute `ID/OFF`. |
+| **5** | **Haptic Morse Navigation** | Pola getar unik sinkron dengan suara (`prep_150m`, `turn_left_2x`, `turn_right_1x_long`, `uturn_3x`, `arrive_chime`, `overspeed_pulse`, & `hazard_warn`). |
+| **6** | **Sunlight 2000-Nit + Smart Wake-on-Turn** | Cyber-AMOLED Cockpit `#000000` dengan neon glow dinamis (`#00E5FF` / `#00FF88` / `#FF3B30`); redup otomatis di jalan lurus `> 500 m`, terang penuh saat `< 150 m`. |
+| **7** | **Motor-ID Hazard Radar (Overpass)** | Parser OSM Overpass untuk perlintasan rel (`REL`), SPBU (`SPBU`), kamera kecepatan (`CAM`), & tikungan tajam (`TIK`) dalam pill berwarna. |
+| **8** | **Dual-Engine G-Maps (Android 15/16) + Watch-Face Mirror** | Ekstraksi jarak asli `ProgressStyle` (`progressSegments[0].length - progress`), filter anti-jitter & anti-fake `"Arriving"`, auto-pickup/clear, plus opsi mirror notifikasi anti-badai getar (terinspirasi [fathahnoor/amazfit-nav](https://github.com/fathahnoor/amazfit-nav)). |
 
 ---
 
