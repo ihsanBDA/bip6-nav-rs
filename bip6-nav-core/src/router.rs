@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use quick_xml::Reader;
 use quick_xml::events::Event;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::protocol::{
@@ -25,6 +25,147 @@ pub struct ComputedRoute {
     pub total_distance_m: f64,
     pub total_duration_s: f64,
     pub hazards: Vec<HazardBadge>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceSuggestion {
+    pub name: String,
+    pub subtitle: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// Live destination autocomplete via Photon (location-biased) with Nominatim Indonesia fallback.
+pub async fn search_places(
+    query: &str,
+    bias: Option<GeoPoint>,
+) -> Result<Vec<PlaceSuggestion>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .user_agent(USER_AGENT)
+        .build()
+        .map_err(|e| format!("search HTTP client init failed: {e}"))?;
+
+    // 1. Photon autocomplete (fast partial matching)
+    let mut photon_params: Vec<(&str, String)> =
+        vec![("q", trimmed.to_string()), ("limit", "6".to_string())];
+    if let Some(b) = bias {
+        photon_params.push(("lat", b.lat.to_string()));
+        photon_params.push(("lon", b.lon.to_string()));
+    }
+    if let Ok(resp) = client
+        .get("https://photon.komoot.io/api/")
+        .query(&photon_params)
+        .send()
+        .await
+        && resp.status().is_success()
+        && let Ok(val) = resp.json::<serde_json::Value>().await
+        && let Some(features) = val.get("features").and_then(|v| v.as_array())
+    {
+        let mut results = Vec::new();
+        for f in features {
+            let Some(coords) = f
+                .pointer("/geometry/coordinates")
+                .and_then(|v| v.as_array())
+            else {
+                continue;
+            };
+            let (Some(lon), Some(lat)) = (
+                coords.first().and_then(|v| v.as_f64()),
+                coords.get(1).and_then(|v| v.as_f64()),
+            ) else {
+                continue;
+            };
+            let props = f.get("properties");
+            let name = props
+                .and_then(|p| p.get("name"))
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    props
+                        .and_then(|p| p.get("street"))
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                })
+                .unwrap_or(trimmed);
+            let mut sub_parts = Vec::new();
+            for key in ["street", "district", "city", "county", "state", "country"] {
+                if let Some(s) = props
+                    .and_then(|p| p.get(key))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty() && *s != name)
+                    && !sub_parts.contains(&s)
+                {
+                    sub_parts.push(s);
+                }
+            }
+            let subtitle = if sub_parts.is_empty() {
+                format!("{lat:.5}, {lon:.5}")
+            } else {
+                truncate_chars(&sub_parts.join(", "), 64)
+            };
+            results.push(PlaceSuggestion {
+                name: truncate_chars(name, 48),
+                subtitle,
+                lat,
+                lon,
+            });
+        }
+        if !results.is_empty() {
+            return Ok(results);
+        }
+    }
+
+    // 2. Fallback: Nominatim (Indonesia prioritized)
+    let nom_params = [
+        ("format", "json"),
+        ("limit", "6"),
+        ("countrycodes", "id"),
+        ("q", trimmed),
+    ];
+    let resp = client
+        .get("https://nominatim.openstreetmap.org/search")
+        .query(&nom_params)
+        .send()
+        .await
+        .map_err(|e| format!("Nominatim search error: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Nominatim HTTP {}", resp.status()));
+    }
+    let arr: Vec<serde_json::Value> = resp
+        .json()
+        .await
+        .map_err(|e| format!("Nominatim decode error: {e}"))?;
+    let mut out = Vec::new();
+    for item in arr {
+        let (Some(lat), Some(lon)) = (
+            item.get("lat")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse::<f64>().ok()),
+            item.get("lon")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.parse::<f64>().ok()),
+        ) else {
+            continue;
+        };
+        let display = item
+            .get("display_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(trimmed);
+        let name = display.split(',').next().unwrap_or(display).trim();
+        out.push(PlaceSuggestion {
+            name: truncate_chars(name, 48),
+            subtitle: truncate_chars(display, 64),
+            lat,
+            lon,
+        });
+    }
+    Ok(out)
 }
 
 /// Parse GPX file into coordinates and optional track name (supports Unicode track names).

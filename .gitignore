@@ -4,6 +4,7 @@ upstream-artifacts/
 
 # Build outputs & dependencies
 bip6-nav-core/target/
+bip6-android-jni/target/
 web-dashboard/node_modules/
 web-dashboard/dist/
 watch-bip6/node_modules/

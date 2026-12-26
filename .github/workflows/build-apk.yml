@@ -2,41 +2,96 @@ name: Build Android Companion APK (with Rust JNI .so)
 
 on:
   push:
+    branches: [ main ]
     paths:
       - 'android-shell/**'
       - 'bip6-nav-core/**'
+      - 'bip6-android-jni/**'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
-      - uses: android-actions/setup-android@v3
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
-      - name: Install cargo-ndk & build libbip6_nav_core.so
+
+      - uses: taiki-e/install-action@cargo-ndk
+
+      - name: Configure pre-installed Android SDK & NDK
         run: |
-          cargo install cargo-ndk --locked
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o android-shell/app/src/main/jniLibs build --release --manifest-path bip6-nav-core/Cargo.toml
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$NDK_DIR" ] && [ -d /usr/local/lib/android/sdk/ndk ]; then
+            NDK_DIR=$(find /usr/local/lib/android/sdk/ndk -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          fi
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            echo "Installing NDK 28.0.13004108..."
+            yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "ndk;28.0.13004108" >/dev/null
+            NDK_DIR="/usr/local/lib/android/sdk/ndk/28.0.13004108"
+          fi
+          echo "Using NDK: $NDK_DIR"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Cross-compile libbip6_nav_core.so (arm64-v8a & armeabi-v7a)
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a \
+            -o android-shell/app/src/main/jniLibs \
+            build --release --manifest-path bip6-android-jni/Cargo.toml
+          ls -lh android-shell/app/src/main/jniLibs/*/*.so
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Build Release APK (R8 enabled, env signing secrets)
+
+      - name: Build installable Android APK (bip6-nav-rs.apk)
+        working-directory: android-shell
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../bip6-nav-rs.apk
+          ls -lh ../bip6-nav-rs.apk
+
+      - name: Build signed Release APK (when keystore secrets configured)
+        if: ${{ env.ANDROID_KEYSTORE_PATH != '' }}
         working-directory: android-shell
         env:
           ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
-      - uses: actions/upload-artifact@v4
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../bip6-nav-rs-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: bip6-nav-android-apk
-          path: android-shell/app/build/outputs/apk/release/*.apk
+          name: bip6-nav-rs-apk
+          path: bip6-nav-rs*.apk
+
+      - name: Publish latest GitHub Release (APK + ZPK + QR)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          ASSETS="bip6-nav-rs.apk dist/bip6-nav-bip6.zpk dist/qr-bip6.png"
+          if [ -f bip6-nav-rs-release.apk ]; then
+            ASSETS="$ASSETS bip6-nav-rs-release.apk"
+          fi
+          gh release create "$TAG" $ASSETS \
+            --title "Bip6 Nav RS (Latest Build)" \
+            --notes "All-in-one Android APK (embedded Rust core JNI `libbip6_nav_core.so` for arm64-v8a & armeabi-v7a) + Amazfit Bip 6 preview ZPK + scannable QR code."

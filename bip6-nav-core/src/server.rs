@@ -18,7 +18,8 @@ use crate::protocol::{
 };
 use crate::renderer::{FrameGateState, fetch_tile_online, render_map_png, should_rerender};
 use crate::router::{
-    build_route_pack, derive_steps_from_polyline, parse_gmaps_notification, parse_gpx,
+    build_route_pack, compute_route, derive_steps_from_polyline, parse_gmaps_notification,
+    parse_gpx, search_places,
 };
 use crate::spatial::{
     NavFsm, RouteIndex, RouteStepMeta, lat_lon_to_tile, validate_coords, validate_zoom,
@@ -249,6 +250,23 @@ struct BakeReq {
     zoom: u8,
 }
 
+#[derive(Debug, Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RouteReq {
+    from_lat: Option<f64>,
+    from_lon: Option<f64>,
+    to_lat: f64,
+    to_lon: f64,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    label: Option<String>,
+}
+
 fn default_bake_zoom() -> u8 {
     15
 }
@@ -266,6 +284,8 @@ pub fn build_router(state: SharedState, ui_dir: Option<PathBuf>) -> Router {
         .route("/route-pack", get(handle_get_route_pack))
         .route("/tile/{z}/{x}/{y}", get(handle_get_tile))
         .route("/api/state", get(handle_get_state))
+        .route("/api/search", get(handle_search))
+        .route("/api/route", post(handle_post_route))
         .route("/api/gps", post(handle_post_gps))
         .route("/api/gmaps-notify", post(handle_post_gmaps))
         .route("/api/gpx", post(handle_post_gpx))
@@ -416,6 +436,95 @@ async fn handle_get_tile(
 
 async fn handle_get_state(State(state): State<SharedState>) -> Json<NavPayload> {
     Json(state.read().await.payload.clone())
+}
+
+async fn handle_search(State(state): State<SharedState>, Query(q): Query<SearchQuery>) -> Response {
+    let bias = {
+        let s = state.read().await;
+        Some(GeoPoint {
+            lat: s.payload.lat,
+            lon: s.payload.lon,
+        })
+    };
+    match search_places(&q.q, bias).await {
+        Ok(results) => (StatusCode::OK, Json(results)).into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(OkResp {
+                ok: false,
+                message: e,
+            }),
+        )
+            .into_response(),
+    }
+}
+
+async fn handle_post_route(
+    State(state): State<SharedState>,
+    Json(req): Json<RouteReq>,
+) -> Response {
+    if let Err(e) = validate_coords(req.to_lat, req.to_lon) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(OkResp {
+                ok: false,
+                message: e,
+            }),
+        )
+            .into_response();
+    }
+    let (cur_lat, cur_lon, cur_mode) = {
+        let s = state.read().await;
+        (s.payload.lat, s.payload.lon, s.payload.vehicle)
+    };
+    let from = GeoPoint {
+        lat: req.from_lat.unwrap_or(cur_lat),
+        lon: req.from_lon.unwrap_or(cur_lon),
+    };
+    let to = GeoPoint {
+        lat: req.to_lat,
+        lon: req.to_lon,
+    };
+    let mode = req
+        .mode
+        .as_deref()
+        .and_then(VehicleMode::parse)
+        .unwrap_or(cur_mode);
+    let computed = match compute_route(from, to, mode).await {
+        Ok(c) => c,
+        Err(e) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(OkResp {
+                    ok: false,
+                    message: e,
+                }),
+            )
+                .into_response();
+        }
+    };
+    let steps = if computed.steps.is_empty() {
+        derive_steps_from_polyline(&computed.points, req.label.as_deref().unwrap_or("Tujuan"))
+    } else {
+        computed.steps
+    };
+    let route_idx = RouteIndex::build(computed.points.clone());
+
+    let mut s = state.write().await;
+    let next_seq = s.payload.route_pack_seq.saturating_add(1);
+    let pack = build_route_pack(next_seq, mode, &computed.points, &steps, &s.hazards, 8192).ok();
+    s.route = Some(route_idx.clone());
+    s.steps = steps.clone();
+    s.sim_index = 0;
+    s.route_pack = pack;
+    s.payload.vehicle = mode;
+    s.payload.route_pack_seq = next_seq;
+    let hazards = s.hazards.clone();
+    let AppInner { payload, fsm, .. } = &mut *s;
+    fsm.reset();
+    fsm.update_nav(payload, from, 0.0, 0.0, &route_idx, &steps, &hazards);
+    s.rerender_if_dirty(true);
+    (StatusCode::OK, Json(s.payload.clone())).into_response()
 }
 
 async fn handle_post_gps(

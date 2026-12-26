@@ -68,7 +68,25 @@ flowchart LR
 
 ---
 
-## Quick Start
+## Cara Pasang (1-Klik Tanpa Termux!)
+
+| Komponen | Link Download / Scan |
+| :--- | :--- |
+| **📱 Android APK (Embedded Rust JNI `.so`)** | **[Download `bip6-nav-rs.apk` (Releases)](https://github.com/ihsanBDA/bip6-nav-rs/releases/latest)** |
+| **⌚ Amazfit Bip 6 Watch App (`.zpk`)** | **[Download `bip6-nav-bip6.zpk`](dist/bip6-nav-bip6.zpk)** |
+
+<p align="center">
+  <img src="dist/qr-bip6.png" alt="Scan QR di Zepp Developer Mode untuk install Bip6 Nav RS di Amazfit Bip 6" width="220" /><br />
+  <sub>Scan QR ini di <strong>Zepp App → Profil → Amazfit Bip 6 → Developer Mode → Scan</strong></sub>
+</p>
+
+1. **Install APK** di HP Android (`bip6-nav-rs.apk` dari Releases). Buka app, izinkan **Lokasi** & **Notifikasi**, lalu tekan **Anti Kill Baterai**. *(Rust server `127.0.0.1:8765` langsung nyala otomatis di dalam APK!)*
+2. **Pasang di Jam Bip 6**: Aktifkan Developer Mode di Zepp App (**Profil → Pengaturan → Tentang → ketuk logo Zepp 7×**), lalu scan QR di atas.
+3. **Mulai Navigasi**: Cari tujuan di **Bip6 Nav RS** (HP) → ketuk hasil → buka **Bip6 Nav RS** di jam Bip 6. *(Opsional: aktifkan **G-Maps Bridge** untuk live traffic Google Maps/Waze.)*
+
+---
+
+## Quick Start (Developer)
 
 ### 1. Jalankan Rust Server + Astryx Control Dashboard
 ```bash

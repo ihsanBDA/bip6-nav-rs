@@ -7,7 +7,7 @@ license = "MIT"
 
 [lib]
 name = "bip6_nav_core"
-crate-type = ["rlib", "cdylib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "bip6-nav-core"

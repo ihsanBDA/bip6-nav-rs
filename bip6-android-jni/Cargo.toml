@@ -1,0 +1,15 @@
+[package]
+name = "bip6-android-jni"
+version = "0.1.0"
+edition = "2024"
+description = "Thin JNI bridge embedding bip6-nav-core loopback server inside the Android APK"
+license = "MIT"
+
+[lib]
+name = "bip6_nav_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bip6-nav-core = { path = "../bip6-nav-core" }
+jni = "0.21"
+tokio = { version = "1", features = ["rt-multi-thread"] }

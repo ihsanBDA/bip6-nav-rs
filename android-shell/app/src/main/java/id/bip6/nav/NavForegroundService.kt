@@ -14,19 +14,33 @@ import android.os.Build
 import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.io.File
 import java.util.Locale
 
 class NavForegroundService : Service(), LocationListener, TextToSpeech.OnInitListener {
     private var locationManager: LocationManager? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var lastSpokenInstruction = ""
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIF_ID, buildNotification("Bip6 Nav RS aktif • 127.0.0.1:8765"))
+        val mbtilesPath = File(filesDir, "offline.mbtiles").absolutePath
+        val started = RustCoreBridge.ensureServerStarted(mbtilesPath)
+        val statusText = if (started) {
+            "Rust server aktif • 127.0.0.1:8765"
+        } else {
+            "Menunggu Rust core (HTTP loopback)"
+        }
+        startForeground(NOTIF_ID, buildNotification(statusText))
         tts = TextToSpeech(this, this)
         startLocationUpdates()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
     }
 
     override fun onInit(status: Int) {
@@ -52,10 +66,24 @@ class NavForegroundService : Service(), LocationListener, TextToSpeech.OnInitLis
     override fun onLocationChanged(location: Location) {
         val speedKmh = location.speed * 3.6
         val body = """{"lat":${location.latitude},"lon":${location.longitude},"heading":${location.bearing},"speed_kmh":$speedKmh}"""
-        RustCoreBridge.postJsonAsync("/api/gps", body)
+        RustCoreBridge.postJsonAsync("/api/gps", body) { resp ->
+            if (resp != null) {
+                runCatching {
+                    val obj = JSONObject(resp)
+                    val active = obj.optBoolean("active", false)
+                    val dist = obj.optDouble("distanceToTurn", 9999.0)
+                    val instr = obj.optString("instruction", "")
+                    val cue = obj.optString("audioCue", "none")
+                    if (active && cue != "none" && dist <= 160.0 && instr.isNotBlank() && instr != lastSpokenInstruction) {
+                        lastSpokenInstruction = instr
+                        speakIndonesian(instr)
+                    }
+                }
+            }
+        }
     }
 
-    fun speakIndonesian(text: String) {
+    private fun speakIndonesian(text: String) {
         if (ttsReady && text.isNotBlank()) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bip6_cue")
         }
