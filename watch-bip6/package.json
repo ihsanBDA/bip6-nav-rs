@@ -1,0 +1,9 @@
+{
+  "name": "bip6-nav-watch",
+  "version": "1.0.0",
+  "description": "Dedicated Amazfit Bip 6 navigation app (Zepp OS 4.5, 390x450) powered by bip6-nav-rs",
+  "private": true,
+  "dependencies": {
+    "@zeppos/zml": "0.0.43"
+  }
+}

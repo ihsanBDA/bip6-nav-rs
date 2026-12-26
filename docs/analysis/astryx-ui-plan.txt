@@ -1,0 +1,229 @@
+astryx: answered by CLI 0.7.26 with Core 0.7.26, outside a project
+Build kit for "Smartwatch navigation control dashboard with offline MBTiles map manager, GPX route planner, live telemetry and Amazfit Bip 6 preview simulator"
+
+Start from the TEMPLATE and build its parts with COMPONENTS. A BLOCK EXAMPLE shows how a part is built.
+Changing a page you already have? Keep it, and add components; read a block example when it helps.
+
+TEMPLATE
+The closest template; none is exactly this page. Scaffold it, then replace its content. Keep its layout and spacing.
+
+name:        dashboard
+package:     @astryxdesign/core
+description: Three-band analytics: an active-users chart and a row of headline tiles with sparklines, then demographic bars, then top-pages and top-events tables.
+command:     astryx template dashboard --type page <path>
+
+Missing dependencies: recharts, @heroicons/react. Install them in the project that uses this page.
+
+OTHER TEMPLATES
+If the layout is wrong, scaffold one of these instead. All page templates: astryx template --list --type page
+
+name:        dashboard-alert-rail
+package:     @astryxdesign/core
+description: Always-on analytics with a triage rail: status-colored tiles with sparklines, multi-series time charts over a switchable window, and an independently scrolling alert column that folds into the content when narrow.
+command:     astryx template dashboard-alert-rail --type page <path>
+
+name:        dashboard-cohort-funnel
+package:     @astryxdesign/core
+description: Analytics for sequence and retention questions, pairing two shapes a plain dashboard cannot hold: a staged funnel where each step reads as drop-off against the one before, and a two-axis cohort matrix rendered as a heatmap.
+command:     astryx template dashboard-cohort-funnel --type page <path>
+
+BLOCK EXAMPLES
+Examples of parts like yours, for reference only (top 3 of 5; --verbose for all). Read one: astryx template <name>
+
+name:        AppShellMobileHookUsage
+package:     @astryxdesign/core
+description: Custom mobile navigation trigger built with useAppShellMobile.
+
+name:        LinkProviderCustomLink
+package:     @astryxdesign/core
+description: Routes every Astryx link through a custom component that intercepts the click, the hook frameworks like Next.js use for client-side navigation.
+
+name:        SegmentedControlIconOnly
+package:     @astryxdesign/core
+description: Compact segmented control with hidden labels, showing only icons for space-constrained layouts.
+
+COMPONENTS
+For the parts you build in the template (top 3 of 6; --verbose for all). Read one: astryx component <name>
+
+name:        Lightbox
+package:     @astryxdesign/core
+description: A fullscreen overlay for viewing images and videos at full resolution.
+
+name:        SegmentedControl
+package:     @astryxdesign/core
+description: A segmented button group that allows users to make a single selection from a small set of mutually exclusive options.
+
+name:        Toolbar
+package:     @astryxdesign/core
+description: Toolbar is a horizontal bar with left, center, and right areas.
+
+frame:      AppShell, TopNav, SideNav, Layout
+foundation: VStack, HStack, Grid, StackItem, Card, Section, Text, Heading, Button, Icon, Badge, Divider
+=== SEARCH ===
+astryx: answered by CLI 0.7.26 with Core 0.7.26, outside a project
+Results for "dashboard" (20 of 365)
+
+name:        dashboard
+domain:      template
+package:     @astryxdesign/core
+displayName: Analytics Dashboard
+kind:        page
+description: Three-band analytics: an active-users chart and a row of headline tiles with sparklines, then demographic bars, then top-pages and top-events tables.
+command:     astryx template dashboard --type page
+
+name:        AppShell
+domain:      component
+package:     @astryxdesign/core
+import:      @astryxdesign/core/AppShell
+description: AppShell is the page shell for an application.
+command:     astryx component AppShell
+
+name:        dashboard-alert-rail
+domain:      template
+package:     @astryxdesign/core
+displayName: Service Monitoring Dashboard
+kind:        page
+description: Always-on analytics with a triage rail: status-colored tiles with sparklines, multi-series time charts over a switchable window, and an independently scrolling alert column that folds into the content when narrow.
+command:     astryx template dashboard-alert-rail --type page
+
+name:        dashboard-cohort-funnel
+domain:      template
+package:     @astryxdesign/core
+displayName: Funnel & Cohort Dashboard
+kind:        page
+description: Analytics for sequence and retention questions, pairing two shapes a plain dashboard cannot hold: a staged funnel where each step reads as drop-off against the one before, and a two-axis cohort matrix rendered as a heatmap.
+command:     astryx template dashboard-cohort-funnel --type page
+
+name:        dashboard-comparison
+domain:      template
+package:     @astryxdesign/core
+displayName: Data Dashboard
+kind:        page
+description: Comparison-heavy analytics behind a persistent filter bar: tiles that each carry an inline sparkline and several period-over-period deltas, then segmented breakdowns underneath.
+command:     astryx template dashboard-comparison --type page
+
+name:        dashboard-composition
+domain:      template
+package:     @astryxdesign/core
+displayName: Portfolio Dashboard
+kind:        page
+description: Analytics for a value-over-time question: balance and change tiles above a portfolio-value area chart beside a top-assets list, then market-today cards and a trending-stocks table.
+command:     astryx template dashboard-composition --type page
+
+name:        dashboard-progress
+domain:      template
+package:     @astryxdesign/core
+displayName: Project Status Dashboard
+kind:        page
+description: Status analytics mixing progress and time-axis shapes: a completion donut, a horizontal timeline of dated bars against a today marker, a per-owner table with progress and status, an at-risk list, and a burndown.
+command:     astryx template dashboard-progress --type page
+
+name:        dashboard-scorecard
+domain:      template
+package:     @astryxdesign/core
+displayName: Executive Summary Dashboard
+kind:        page
+description: Report-shaped analytics with a prose rail beside the charts: a scorecard of headline numbers with period deltas and status coloring, goal-attainment bars, a trend grid, and a written commentary column that folds beneath the content when narrow.
+command:     astryx template dashboard-scorecard --type page
+
+name:        ChatToolCalls
+domain:      component
+package:     @astryxdesign/core
+import:      @astryxdesign/core/Chat
+description: ChatToolCalls displays tool or function call invocations from an LLM response.
+command:     astryx component ChatToolCalls
+
+name:        DateRangeInput
+domain:      component
+package:     @astryxdesign/core
+import:      @astryxdesign/core/DateRangeInput
+description: DateRangeInput lets users select a start and end date from a dual-month calendar popover, or from a bottom sheet of scrolling months on a phone or a tablet.
+command:     astryx component DateRangeInput
+
+name:        SegmentedControl
+domain:      component
+package:     @astryxdesign/core
+import:      @astryxdesign/core/SegmentedControl
+description: A segmented button group that allows users to make a single selection from a small set of mutually exclusive options.
+command:     astryx component SegmentedControl
+
+name:        InfoTip
+domain:      component
+package:     @astryxdesign/core
+import:      @astryxdesign/core/InfoTip
+description: An info icon that reveals help: a small "i" button.
+command:     astryx component InfoTip
+
+name:        browser-support
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Guides › Browser support › Overview
+description: Astryx is built on modern web platform features: the [`Popover`](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API) API, CSS anchor positioning, and CSS `light-dark()`.
+command:     astryx docs browser-support overview
+parent:      astryx docs browser-support --index
+
+name:        color
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Foundations › Color › Overview
+description: Colors are semantic: tokens describe purpose, not appearance.
+command:     astryx docs color overview
+parent:      astryx docs color --index
+
+name:        elevation
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Foundations › Elevation › Overview
+description: Elevation tokens create depth through box-shadow.
+command:     astryx docs elevation overview
+parent:      astryx docs elevation --index
+
+name:        migration/migration-setup
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Migration › Setup › Overview
+description: Treat migration as a product-shell and workflow migration, not a global class replacement.
+command:     astryx docs migration/migration-setup overview
+parent:      astryx docs migration/migration-setup --index
+
+name:        motion
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Foundations › Motion › Overview
+description: Motion serves two purposes: it makes interfaces easier to understand, and it makes them more pleasant to use.
+command:     astryx docs motion overview
+parent:      astryx docs motion --index
+
+name:        shape
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Foundations › Shape › Overview
+description: The radius scale uses a semantic naming system: inner -> element -> container -> page.
+command:     astryx docs shape overview
+parent:      astryx docs shape --index
+
+name:        spacing
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Foundations › Spacing › Overview
+description: The design system uses a 4px base-unit spacing scale, written in rem so gaps and padding grow with the reader's browser font size the way text does: each step is 0.25rem, which is 4px at the default 16px root.
+command:     astryx docs spacing overview
+parent:      astryx docs spacing --index
+
+name:        styling/styling-basics
+section:     overview
+domain:      doc
+package:     @astryxdesign/cli
+title:       Styling components › Basics › Overview
+description: Style components with `xstyle` (StyleX), `className` (Tailwind or your own CSS), or a styling library aliased to Astryx tokens.
+command:     astryx docs styling/styling-basics overview
+parent:      astryx docs styling/styling-basics --index
+
+More in packages you could add: astryx discover dashboard

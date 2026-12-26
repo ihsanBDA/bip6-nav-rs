@@ -1,0 +1,4 @@
+bin.name = "bip6-nav-core"
+args = ["export-ts", "--out", "protocol.d.ts"]
+status.code = 0
+fs.sandbox = true

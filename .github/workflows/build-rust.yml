@@ -1,0 +1,28 @@
+name: Build & Verify Rust Core
+
+on:
+  push:
+    paths:
+      - 'bip6-nav-core/**'
+      - '.github/workflows/build-rust.yml'
+  workflow_dispatch:
+
+jobs:
+  rust-core:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: bip6-nav-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --release
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bip6-nav-core-linux-x64
+          path: bip6-nav-core/target/release/bip6-nav-core

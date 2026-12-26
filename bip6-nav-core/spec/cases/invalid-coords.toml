@@ -1,0 +1,4 @@
+bin.name = "bip6-nav-core"
+args = ["render", "--lat", "999", "--lon", "106.8", "--heading", "0", "--zoom", "16", "--offline-only", "--out", "out.png"]
+status.code = 1
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "bip6-nav-core"
+args = ["route-pack", "--gpx", "track.gpx", "--max-bytes", "8192", "--out", "pack.json"]
+status.code = 0
+fs.sandbox = true

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="bip6-nav-rs">
+  <trk>
+    <name>Jakarta Touring Sample</name>
+    <trkseg>
+      <trkpt lat="-6.2088" lon="106.8206"></trkpt>
+      <trkpt lat="-6.2060" lon="106.8212"></trkpt>
+      <trkpt lat="-6.2030" lon="106.8225"></trkpt>
+      <trkpt lat="-6.2010" lon="106.8250"></trkpt>
+      <trkpt lat="-6.1995" lon="106.8280"></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

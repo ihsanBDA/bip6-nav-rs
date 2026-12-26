@@ -1,0 +1,6 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "bip6-nav-core",
+  "run": [],
+  "timeout_secs": 30
+}

@@ -1,0 +1,16 @@
+Obligations of the original (Kotlin, shape library)
+
+export      unknown             0  the Kotlin scan lists JVM-visible functions; classes, properties and objects are not listed
+            detectors: kotlin-function-exports
+command     unknown             0  no command detector for Kotlin yet
+            detectors: none
+flag        unknown             0  no flag detector for Kotlin yet
+            detectors: none
+route       unknown             0  no route detector for Kotlin yet
+            detectors: none
+env         unknown             0  no environment variable detector for Kotlin yet
+            detectors: none
+error-path  partial             0  a line scan of the exported functions: errors raised elsewhere or by called code are not followed
+            detectors: line-scan-raise
+
+0 obligations; 6 families are not fully enumerated

@@ -1,0 +1,37 @@
+name: Build Amazfit Bip 6 Watch Package (.zpk)
+
+on:
+  push:
+    paths:
+      - 'watch-bip6/**'
+      - '.github/workflows/build-watch.yml'
+  workflow_dispatch:
+
+jobs:
+  build-bip6-zpk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Guard @zeppos/zml version pin (0.0.43)
+        run: |
+          python3 -c 'import json; d=json.load(open("watch-bip6/package.json")); assert d["dependencies"]["@zeppos/zml"]=="0.0.43", "ZML MUST remain pinned at 0.0.43!"'
+      - name: Install Zeus CLI & libcairo2
+        run: |
+          sudo apt-get update && sudo apt-get install -y libcairo2
+          npm install -g @zeppos/zeus-cli@latest
+      - name: Build & patch preview .zpk for Bip 6
+        run: |
+          cd watch-bip6
+          npm ci || npm install
+          zeus build
+          python3 scripts/build-zpk.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bip6-nav-zpk
+          path: dist/bip6-nav-bip6.zpk

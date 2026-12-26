@@ -1,0 +1,24 @@
+Obligations of the original (TypeScript/JavaScript, shape library)
+
+export      unknown             0  5 sites could not be enumerated (first at page/index.js:2)
+            detectors: oxc-exports
+command     unknown             0  6 sites could not be enumerated (first at app-side/index.js:1)
+            detectors: oxc-surface
+flag        unknown             0  6 sites could not be enumerated (first at app-side/index.js:1)
+            detectors: oxc-surface
+route       unknown             0  6 sites could not be enumerated (first at app-side/index.js:1)
+            detectors: oxc-surface
+env         unknown             0  6 sites could not be enumerated (first at app-side/index.js:1)
+            detectors: oxc-surface
+error-path  unknown             0  5 sites could not be scanned, so error paths may be missing (first at page/index.js:2)
+            detectors: oxc-throw
+
+Not enumerated:
+  all  page/index.js:2  import "@zos/ui" is not followed: it is neither a relative path, a resolved alias nor a declared package
+  all  page/index.js:3  import "@zos/fs" is not followed: it is neither a relative path, a resolved alias nor a declared package
+  all  page/index.js:4  import "@zos/device" is not followed: it is neither a relative path, a resolved alias nor a declared package
+  all  page/index.js:10  import "@zos/display" is not followed: it is neither a relative path, a resolved alias nor a declared package
+  all  page/index.js:11  import "@zos/sensor" is not followed: it is neither a relative path, a resolved alias nor a declared package
+  command,flag,route,env  app-side/index.js:1  package @zeppos/zml is not one rust-anything knows: it may declare commands, flags or routes, or read the environment (imported by 3 files)
+
+0 obligations; 6 families are not fully enumerated

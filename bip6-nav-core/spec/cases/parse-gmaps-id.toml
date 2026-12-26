@@ -1,0 +1,4 @@
+bin.name = "bip6-nav-core"
+args = ["parse-gmaps", "--title", "200 m · Jl. Gatot Subroto", "--text", "Belok kanan ke Jl. Gatot Subroto • 12 mnt (4,5 km)"]
+status.code = 0
+fs.sandbox = true

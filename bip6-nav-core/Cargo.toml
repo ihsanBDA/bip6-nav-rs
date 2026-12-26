@@ -1,0 +1,38 @@
+[package]
+name = "bip6-nav-core"
+version = "0.1.0"
+edition = "2024"
+description = "Clean-room Rust navigation core, AMOLED 8-bit PNG renderer, MBTiles store, and local Axum server for Amazfit Bip 6"
+license = "MIT"
+
+[lib]
+name = "bip6_nav_core"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "bip6-nav-core"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+color_quant = "1.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+png = "0.17"
+polyline = "0.11"
+quick-xml = "0.37"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rstar = "0.12"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tiny-skia = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["cors", "fs"] }
+ts-rs = "10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

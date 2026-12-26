@@ -1,0 +1,28 @@
+# Upstream references & downloaded artifacts (never commit)
+upstream-ref/
+upstream-artifacts/
+
+# Build outputs & dependencies
+bip6-nav-core/target/
+web-dashboard/node_modules/
+web-dashboard/dist/
+watch-bip6/node_modules/
+watch-bip6/dist/
+android-shell/.gradle/
+android-shell/build/
+android-shell/app/build/
+
+# Large raw REA evidence dumps (> 2 MB) & duplicate scratch graphs
+docs/evidence/apk-artifact.json
+docs/evidence/watch-js.json
+docs/evidence/post-build/watch-bip6-js.json
+graphify-rust-out/
+graphify-out/.graphify_*
+graphify-out/cache/
+
+# Local map databases & signing credentials
+*.mbtiles
+*.mbtiles-wal
+*.mbtiles-shm
+*.jks
+*.keystore

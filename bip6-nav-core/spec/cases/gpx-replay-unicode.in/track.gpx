@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="bip6-nav-rs">
+  <trk>
+    <name>Jl. Jend. Sudirman — Stasiun 🚉</name>
+    <trkseg>
+      <trkpt lat="-6.2088" lon="106.8206"><ele>10</ele></trkpt>
+      <trkpt lat="-6.2050" lon="106.8215"><ele>11</ele></trkpt>
+      <trkpt lat="-6.2020" lon="106.8235"><ele>12</ele></trkpt>
+      <trkpt lat="-6.2000" lon="106.8270"><ele>12</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
